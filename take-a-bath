@@ -1,0 +1,93 @@
+local PLACE_ID = game.PlaceId
+local library = loadstring(game:HttpGet("https://raw.githubusercontent.com/memejames/elerium-v2-ui-library/main/Library", true))()
+local window = library:AddWindow("tty pv (ik it ass especially the toggles being weird)", {
+    main_color = Color3.fromRGB(0, 0, 0),
+    min_size = Vector2.new(500, 500),
+    can_resize = false
+})
+local features = window:AddTab("Main")
+features:Show()
+local autoRep = true
+local autoRebirth = true
+local autoEquipWeight = true
+local function hopToRandomServer()
+    local HttpService = game:GetService("HttpService")
+    local TeleportService = game:GetService("TeleportService")
+    local url = "https://games.roblox.com/v1/games/" .. PLACE_ID .. "/servers/Public?sortOrder=Asc&limit=100"
+    local success, result = pcall(function() return game:HttpGet(url) end)
+    if success and result then
+        local serverList = HttpService:JSONDecode(result)
+        local validServers = {}
+        for _, server in pairs(serverList.data) do
+            if server.playing and server.playing < server.maxPlayers and server.id ~= game.JobId then
+                table.insert(validServers, server.id)
+            end
+        end
+        if #validServers > 0 then
+            TeleportService:TeleportToPlaceInstance(PLACE_ID, validServers[math.random(1, #validServers)], game:GetService("Players").LocalPlayer)
+        else
+            TeleportService:Teleport(PLACE_ID, game:GetService("Players").LocalPlayer)
+        end
+    else
+        TeleportService:Teleport(PLACE_ID, game:GetService("Players").LocalPlayer)
+    end
+end
+features:AddSwitch("Auto Rep", function(bool) autoRep = bool end)
+task.spawn(function()
+    while true do
+        if autoRep then
+            local player = game:GetService("Players").LocalPlayer
+            if player then
+                local strengthEvent = player:FindFirstChild("strengthEvent")
+                if strengthEvent then strengthEvent:FireServer("rep") end
+            end
+        end
+        task.wait(0.1)
+    end
+end)
+features:AddSwitch("Auto Rebirth", function(bool) autoRebirth = bool end)
+task.spawn(function()
+    local player = game:GetService("Players").LocalPlayer
+    local leaderstats = player:WaitForChild("leaderstats", 5)
+    if leaderstats then
+        local rebirthsObj = leaderstats:WaitForChild("Rebirths", 5)
+        local lastRebirths = rebirthsObj.Value
+        while true do
+            if autoRebirth then
+                local rStorage = game:GetService("ReplicatedStorage")
+                local rEvents = rStorage and rStorage:FindFirstChild("rEvents")
+                local strengthObj = leaderstats:FindFirstChild("Strength")
+                local rebirthEvent = rEvents and rEvents:FindFirstChild("rebirthEvent")
+                if rebirthsObj and strengthObj and rebirthEvent then
+                    if rebirthsObj.Value > lastRebirths then
+                        hopToRandomServer()
+                        break 
+                    end
+                    lastRebirths = rebirthsObj.Value
+                    if strengthObj.Value >= (10000 + (rebirthsObj.Value * 1000)) then
+                        rebirthEvent:FireServer(1)
+                    end
+                end
+            end
+            task.wait(0.1)
+        end
+    end
+end)
+features:AddSwitch("Auto Equip Weight", function(bool) autoEquipWeight = bool end)
+task.spawn(function()
+    while true do
+        if autoEquipWeight then
+            local player = game:GetService("Players").LocalPlayer
+            local character = player.Character
+            local backpack = player.Backpack
+            local isEquipped = character and character:FindFirstChild("Weight")
+            if not isEquipped then
+                local weightTool = backpack:FindFirstChild("Weight")
+                if weightTool then
+                    player.Character.Humanoid:EquipTool(weightTool)
+                end
+            end
+        end
+        task.wait(1.0) 
+    end
+end)
