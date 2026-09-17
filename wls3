@@ -1,0 +1,219 @@
+local source = [==[
+repeat task.wait() until game:IsLoaded()
+
+local env = getgenv and getgenv() or _G
+if env.silenceWLS3Loaded then
+    return
+end
+env.silenceWLS3Loaded = true
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService = game:GetService("TeleportService")
+
+local player = Players.LocalPlayer
+local stats = player:WaitForChild("leaderstats")
+local strength = stats:WaitForChild("Strength")
+local rebirths = stats:WaitForChild("Rebirths")
+local strengthEvent = player:WaitForChild("strengthEvent")
+local rebirthEvent = ReplicatedStorage:WaitForChild("rEvents"):WaitForChild("rebirthEvent")
+
+local autoTrain = true
+local autoRebirth = true
+local autoRejoin = true
+local repDelay = 0.15
+local rebirthing = false
+local teleporting = false
+
+local function neededStrength()
+    return 10000 + rebirths.Value * 1000
+end
+
+local function getWeight()
+    local character = player.Character
+    local backpack = player:FindFirstChildOfClass("Backpack")
+
+    if character then
+        local tool = character:FindFirstChild("Weight")
+        if tool then
+            return tool
+        end
+    end
+
+    if backpack then
+        return backpack:FindFirstChild("Weight")
+    end
+end
+
+local function equipWeight()
+    local character = player.Character or player.CharacterAdded:Wait()
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local weight = getWeight()
+
+    if not humanoid or not weight then
+        return false
+    end
+
+    if weight.Parent ~= character then
+        humanoid:EquipTool(weight)
+        task.wait(0.1)
+    end
+
+    return weight.Parent == character
+end
+
+local function getQueue()
+    local funcs = {
+        queue_on_teleport,
+        queueonteleport,
+        env.queue_on_teleport,
+        env.queueonteleport,
+        syn and syn.queue_on_teleport,
+        fluxus and fluxus.queue_on_teleport
+    }
+
+    for _, func in ipairs(funcs) do
+        if type(func) == "function" then
+            return func
+        end
+    end
+end
+
+local function queueAgain()
+    local queue = getQueue()
+    local source = env.silenceWLS3Source
+
+    if not queue or type(source) ~= "string" then
+        return false
+    end
+
+    local quoted = string.format("%q", source)
+    local loader = "task.wait(2);local e=getgenv and getgenv() or _G;local s=" .. quoted .. ";e.silenceWLS3Source=s;e.silenceWLS3Loaded=nil;loadstring(s)()"
+
+    return pcall(queue, loader)
+end
+
+local function rejoin()
+    if teleporting then
+        return
+    end
+
+    teleporting = true
+    queueAgain()
+
+    local ok = pcall(function()
+        TeleportService:Teleport(game.PlaceId, player)
+    end)
+
+    if not ok then
+        teleporting = false
+        rebirthing = false
+    end
+end
+
+local function rebirth()
+    if rebirthing then
+        return
+    end
+
+    rebirthing = true
+    local before = rebirths.Value
+
+    local ok = pcall(function()
+        rebirthEvent:FireServer()
+    end)
+
+    if not ok then
+        rebirthing = false
+        return
+    end
+
+    local timeout = os.clock() + 8
+
+    repeat
+        task.wait(0.1)
+    until rebirths.Value > before or os.clock() >= timeout
+
+    if rebirths.Value <= before then
+        rebirthing = false
+        return
+    end
+
+    if autoRejoin then
+        task.wait(0.4)
+        rejoin()
+    else
+        rebirthing = false
+    end
+end
+
+TeleportService.TeleportInitFailed:Connect(function(failedPlayer)
+    if failedPlayer ~= player or not teleporting then
+        return
+    end
+
+    teleporting = false
+
+    task.delay(2, function()
+        if autoRejoin then
+            rejoin()
+        else
+            rebirthing = false
+        end
+    end)
+end)
+
+local library = loadstring(game:HttpGet("https://raw.githubusercontent.com/memejames/elerium-v2-ui-library/main/Library", true))()
+
+local window = library:AddWindow("Silence | Fast Farming", {
+    main_color = Color3.fromRGB(41, 74, 122),
+    min_size = Vector2.new(360, 410),
+    can_resize = true
+})
+
+local farm = window:AddTab("Fast Rebirth")
+farm:Show()
+
+local trainSwitch = farm:AddSwitch("Auto Train", function(state)
+    autoTrain = state
+end)
+
+local rebirthSwitch = farm:AddSwitch("Auto Rebirth", function(state)
+    autoRebirth = state
+end)
+
+local rejoinSwitch = farm:AddSwitch("Rejoin After Rebirth", function(state)
+    autoRejoin = state
+end)
+
+trainSwitch:Set(true)
+rebirthSwitch:Set(true)
+rejoinSwitch:Set(true)
+
+task.spawn(function()
+    while true do
+        task.wait(repDelay)
+
+        if not autoTrain or rebirthing or teleporting then
+            continue
+        end
+
+        if autoRebirth and strength.Value >= neededStrength() then
+            rebirth()
+            continue
+        end
+
+        if equipWeight() then
+            pcall(function()
+                strengthEvent:FireServer("rep")
+            end)
+        end
+    end
+end)
+
+]==]
+
+local env = getgenv and getgenv() or _G
+env.silenceWLS3Source = source
+env.silenceWLS3Loaded = nil
+loadstring(source)()
